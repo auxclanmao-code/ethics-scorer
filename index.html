@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Beyond the Blueprint — 기술 윤리 영향 평가기 (Ethics Scorer)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans KR -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans KR"', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans KR', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+
+    /* Circular gauge transition */
+    .gauge-progress {
+      transition: stroke-dashoffset 1.05s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.4s ease;
+    }
+
+    /* Category bar animation */
+    .bar-fill {
+      transition: width 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Fade-in up transition */
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in-up {
+      animation: fadeInUp 0.4s ease-out forwards;
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #e2e8f0;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+  <!-- Toast / Message Box Container (No alert() used) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Header -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-40 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center text-slate-950 shadow-lg shrink-0">
+          <i class="fa-solid fa-shield-halved text-lg"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight">Beyond the Blueprint</h1>
+            <span class="text-[11px] font-semibold uppercase tracking-wider bg-slate-800 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+              ETHICS SCORER
+            </span>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-400">
+            기술 윤리 영향 평가기 · Hummingbird Effect 기반 사전 심의 시스템 (85점 이상 상용화 승인)
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 self-start sm:self-center">
+        <span class="inline-flex items-center gap-1.5 text-xs font-medium bg-slate-800 text-slate-300 px-3 py-1.5 rounded-full border border-slate-700">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          기술 윤리 평가원 모드
+        </span>
+        <button id="toggle-history-btn" type="button"
+          class="inline-flex items-center gap-1.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-full border border-slate-700 transition cursor-pointer">
+          <i class="fa-solid fa-clock-rotate-left"></i>
+          <span>평가 기록</span>
+          <span id="history-count" class="bg-emerald-500 text-slate-950 text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT COLUMN: Input Form -->
+      <section class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+        <div class="mb-4">
+          <h2 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+            <i class="fa-solid fa-file-signature text-slate-700"></i>
+            평가 대상 기술 입력
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            기술의 원리와 목적을 입력하면 의도치 않은 부작용과 윤리 점수를 분석합니다.
+          </p>
+        </div>
+
+        <!-- Quick-Fill Presets (Compact Pill/Chip Bar) -->
+        <div class="mb-4">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-semibold text-slate-500 mr-1 shrink-0">예시 불러오기:</span>
+
+            <!-- PASS 1 -->
+            <button type="button" data-preset="sense-guide" title="오프라인 점자·음성 안내기 (SenseGuide Mini)"
+              class="preset-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 transition cursor-pointer shrink-0">
+              <span>SenseGuide Mini</span>
+              <span class="text-[9px] font-bold bg-emerald-600 text-white px-1.5 py-0.5 rounded-full leading-none">PASS 92</span>
+            </button>
+
+            <!-- PASS 2 -->
+            <button type="button" data-preset="pure-solar" title="비상용 태양광 정수·수질 감지 보틀 (PureSolar Guard)"
+              class="preset-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 transition cursor-pointer shrink-0">
+              <span>PureSolar Guard</span>
+              <span class="text-[9px] font-bold bg-emerald-600 text-white px-1.5 py-0.5 rounded-full leading-none">PASS 89</span>
+            </button>
+
+            <!-- FAIL 1 -->
+            <button type="button" data-preset="emotihire-ai" title="감정 분석 기반 AI 채용·승진 면접관 (EmotiHire AI)"
+              class="preset-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-200 transition cursor-pointer shrink-0">
+              <span>EmotiHire AI</span>
+              <span class="text-[9px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded-full leading-none">FAIL 54</span>
+            </button>
+
+            <!-- FAIL 2 -->
+            <button type="button" data-preset="hypersleep-x" title="신경 자극형 수면 압축 웨어러블 (HyperSleep X)"
+              class="preset-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-200 transition cursor-pointer shrink-0">
+              <span>HyperSleep X</span>
+              <span class="text-[9px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded-full leading-none">FAIL 46</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Form -->
+        <form id="ethics-form" class="space-y-4">
+          <div>
+            <label for="techName" class="block text-xs font-semibold text-slate-700 mb-1.5">
+              기술명 <span class="text-slate-400 font-normal">(Technology Name)</span> <span class="text-rose-500">*</span>
+            </label>
+            <input id="techName" type="text" required
+              placeholder="예: 수동 복사냉각 소재 (Passive Radiative Cooling)"
+              class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 outline-none transition" />
+          </div>
+
+          <div>
+            <label for="corePrinciple" class="block text-xs font-semibold text-slate-700 mb-1.5">
+              핵심 원리 <span class="text-slate-400 font-normal">(Core Principle)</span> <span class="text-rose-500">*</span>
+            </label>
+            <textarea id="corePrinciple" rows="3" required
+              placeholder="예: 전기를 쓰지 않고 특수 설계된 소재가 열을 우주로 직접 방출해 주변 온도보다 낮게 유지합니다."
+              class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 outline-none transition resize-y"></textarea>
+          </div>
+
+          <div>
+            <label for="purposeEffect" class="block text-xs font-semibold text-slate-700 mb-1.5">
+              목적 및 기대 효과 <span class="text-slate-400 font-normal">(Purpose & Expected Effects)</span> <span class="text-rose-500">*</span>
+            </label>
+            <textarea id="purposeEffect" rows="3" required
+              placeholder="예: 에어컨 전력 소비와 온실가스 배출을 줄이면서 폭염 속 건물·차량 등의 온도를 낮춥니다."
+              class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 outline-none transition resize-y"></textarea>
+          </div>
+
+          <div>
+            <label for="targetAudience" class="block text-xs font-semibold text-slate-700 mb-1.5">
+              주요 사용 대상 / 적용 분야 <span class="text-slate-400 font-normal">(Target Audience / Domain)</span> <span class="text-rose-500">*</span>
+            </label>
+            <input id="targetAudience" type="text" required
+              placeholder="예: 일반 건축물 지붕·외벽, 폭염 취약 지역 주거 시설"
+              class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 outline-none transition" />
+          </div>
+
+          <!-- Rubric Preview Info Box -->
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+            <p class="text-[11px] font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
+              <i class="fa-solid fa-scale-balanced text-slate-500"></i>
+              100점 만점 심의 기준 (PASS 기준: 85점 이상)
+            </p>
+            <ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-600">
+              <li>• 사회적 연쇄 반응 (허밍버드 효과) <span class="font-semibold text-slate-800">25점</span></li>
+              <li>• 취약 계층 및 형평성 <span class="font-semibold text-slate-800">25점</span></li>
+              <li>• 인간 자율성 및 권리 보호 <span class="font-semibold text-slate-800">25점</span></li>
+              <li>• 안전성 및 복구 가능성 <span class="font-semibold text-slate-800">25점</span></li>
+            </ul>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+            <button id="submit-btn" type="submit"
+              class="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-semibold text-sm py-3 px-4 shadow-sm transition cursor-pointer">
+              <i class="fa-solid fa-magnifying-glass-chart"></i>
+              <span>기술 윤리 영향 평가 시작</span>
+            </button>
+            <button id="clear-form-btn" type="button"
+              class="sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-600 font-medium text-sm py-3 px-4 border border-slate-300 transition cursor-pointer">
+              <i class="fa-solid fa-rotate-left"></i>
+              <span>초기화</span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- RIGHT COLUMN: Results Dashboard -->
+      <section class="lg:col-span-7 space-y-6">
+
+        <!-- Empty State -->
+        <div id="empty-state" class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 sm:p-12 text-center shadow-sm">
+          <div class="w-16 h-16 mx-auto rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mb-4">
+            <i class="fa-solid fa-feather-pointed text-2xl"></i>
+          </div>
+          <h3 class="text-lg font-bold text-slate-800 mb-2">아직 심의된 기술이 없습니다</h3>
+          <p class="text-sm text-slate-500 max-w-md mx-auto leading-relaxed mb-6">
+            왼쪽 입력란에 평가할 기술을 작성하거나 <span class="font-semibold text-slate-700">예시 불러오기</span> 버튼을 눌러보세요.<br />
+            스티븐 존슨의 <em>Hummingbird Effect</em> 관점에서 의도치 않은 부작용과 상용화 적합성(85점 기준)을 즉시 진단해 드립니다.
+          </p>
+          <div class="inline-flex items-center gap-2 text-xs text-slate-500 bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-full">
+            <i class="fa-solid fa-circle-info text-cyan-600"></i>
+            표준 윤리 루브릭(4대 항목 × 25점) 기반 즉시 심의 시스템
+          </div>
+        </div>
+
+        <!-- Result Dashboard -->
+        <div id="result-dashboard" class="hidden space-y-5 animate-fade-in-up">
+
+          <!-- Top Verdict Card -->
+          <div id="verdict-card" class="rounded-2xl border p-5 sm:p-6 shadow-sm bg-white">
+            <div class="flex flex-col sm:flex-row items-center gap-6">
+              <!-- Animated Circular Gauge -->
+              <div class="relative w-36 h-36 shrink-0 flex items-center justify-center">
+                <svg class="w-full h-full -rotate-90" viewBox="0 0 120 120">
+                  <circle cx="60" cy="60" r="50" fill="none" stroke="#e2e8f0" stroke-width="11" />
+                  <circle id="score-gauge-ring" cx="60" cy="60" r="50" fill="none" stroke="#10b981" stroke-width="11"
+                    stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="314.16" class="gauge-progress" />
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span id="total-score-text" class="text-3xl font-extrabold text-slate-900 tabular-nums">0</span>
+                  <span class="text-[11px] font-semibold text-slate-400">/ 100점</span>
+                </div>
+              </div>
+
+              <!-- Verdict Summary -->
+              <div class="flex-1 text-center sm:text-left">
+                <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-2">
+                  <span id="verdict-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold"></span>
+                  <span id="engine-badge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                    <i class="fa-solid fa-scale-balanced text-[10px]"></i> 표준 윤리 루브릭 평가
+                  </span>
+                </div>
+                <h2 id="result-tech-name" class="text-xl sm:text-2xl font-bold text-slate-900 mb-1.5"></h2>
+                <p id="result-summary" class="text-sm text-slate-600 leading-relaxed mb-4"></p>
+
+                <!-- Action Buttons -->
+                <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                  <button id="copy-report-btn" type="button"
+                    class="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer">
+                    <i class="fa-regular fa-copy"></i>
+                    <span>평가 리포트 복사</span>
+                  </button>
+                  <button id="new-eval-btn" type="button"
+                    class="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition cursor-pointer">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>새 기술 평가하기</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4 Rubric Category Breakdown -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+              <i class="fa-solid fa-chart-simple text-slate-700"></i>
+              4대 윤리 평가 항목별 점수 (각 25점 만점)
+            </h3>
+            <div id="categories-container" class="space-y-4"></div>
+          </div>
+
+          <!-- Hummingbird Effect Side Effects Timeline -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 mb-4">
+              <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+                <i class="fa-solid fa-diagram-project text-amber-600"></i>
+                예상되는 의도치 않은 부작용 (Hummingbird Effect)
+              </h3>
+              <span class="text-[11px] font-medium text-slate-400">1차 → 2차 → 3차 연쇄 반응 예측</span>
+            </div>
+            <div id="side-effects-container" class="space-y-3"></div>
+          </div>
+
+          <!-- Design-Stage Safeguards Checklist -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 mb-1 flex items-center gap-2">
+              <i class="fa-solid fa-screwdriver-wrench text-emerald-600"></i>
+              설계 단계 윤리적 보완책 (Actionable Safeguards)
+            </h3>
+            <p class="text-xs text-slate-500 mb-4">
+              점수를 높이고 상용화 승인을 받기 위해 개발 단계에서 반드시 반영해야 할 권고 사항입니다.
+            </p>
+            <div id="safeguards-container" class="space-y-2.5"></div>
+          </div>
+
+        </div>
+      </section>
+    </div>
+
+    <!-- History Section -->
+    <section id="history-panel" class="hidden mt-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 animate-fade-in-up">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+        <div>
+          <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <i class="fa-solid fa-clock-rotate-left text-slate-700"></i>
+            평가 기록 비교 (History)
+          </h3>
+          <p class="text-xs text-slate-500">이전에 평가한 기술을 클릭해 결과를 다시 확인하거나 비교할 수 있습니다.</p>
+        </div>
+        <button id="clear-history-btn" type="button"
+          class="self-start sm:self-center text-xs font-medium text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-1.5 rounded-lg transition cursor-pointer">
+          <i class="fa-regular fa-trash-can mr-1"></i>기록 전체 삭제
+        </button>
+      </div>
+      <div id="history-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-200 bg-white mt-10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <p>
+        <strong class="text-slate-700">Beyond the Blueprint:</strong> Why Engineers Must Foresee the Unseen
+      </p>
+      <p>Inspired by Steven Johnson’s <em>How We Got to Now</em> · Technology Ethics Evaluator</p>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /***********************************************************************
+       * 1. Configuration & Preset Data
+       ***********************************************************************/
+      const STORAGE_KEY = 'beyond_the_blueprint_ethics_history_v1';
+      const PASS_THRESHOLD = 85;
+
+      const PRESETS = {
+        'sense-guide': {
+          techName: '오프라인 점자·음성 안내기 (SenseGuide Mini)',
+          corePrinciple: '외부 서버 전송 없이 기기 내부(온디바이스) 카메라와 OCR 칩으로 표지판·점자·메뉴판을 인식하고, 골전도 이어폰과 미세 진동으로 방향을 안내합니다.',
+          purposeEffect: '시각장애인과 저시력 고령층이 통신 환경과 개인정보 노출 걱정 없이 공공장소에서 독립적으로 이동하고 정보를 파악하도록 돕습니다.',
+          targetAudience: '시각장애인, 저시력 고령층 및 공공시설·교통약자'
+        },
+        'pure-solar': {
+          techName: '비상용 태양광 정수·수질 감지 보틀 (PureSolar Guard)',
+          corePrinciple: '태양광 충전 UV-C LED와 다층 세라믹 필터로 물속 미생물을 살균하고, 내장 탁도·미생물 센서가 음용 가능 여부를 LED 색상으로 즉시 표시합니다. 오픈소스 표준 부품으로 설계되었습니다.',
+          purposeEffect: '재난 지역과 상수도 취약 계층에게 안전한 식수를 제공하고 일회용 플라스틱 생수병 폐기물을 크게 줄입니다.',
+          targetAudience: '재난 구호 지역 주민, 식수 취약 계층 및 야외 활동가'
+        },
+        'emotihire-ai': {
+          techName: '감정 분석 기반 AI 채용·승진 면접관 (EmotiHire AI)',
+          corePrinciple: '화상 면접 중 지원자의 미세 표정 변화, 시선 고정, 음성 톤을 딥러닝 감정 분석 모델로 자동 채점해 직무 적합도와 승진 점수를 블랙박스 방식으로 산출합니다.',
+          purposeEffect: '인사팀의 서류·면접 검토 시간을 크게 줄이고 면접관의 주관을 배제해 빠른 인재 선발을 목표로 합니다.',
+          targetAudience: '대기업·공공기관 인사팀, 청년 구직자 및 승진 대상 임직원'
+        },
+        'hypersleep-x': {
+          techName: '신경 자극형 수면 압축 웨어러블 (HyperSleep X)',
+          corePrinciple: '수면 중 두피에 미세 전류를 흘려 뇌파를 깊은 수면 상태로 강제 고정함으로써 4시간만 자도 8시간 수면 효과를 내도록 유도하며, 수면 데이터를 클라우드 대시보드에 연동합니다.',
+          purposeEffect: '수험생과 교대 근무자, 직장인의 가용 시간을 늘려 학업·업무 생산성을 극대화하고자 합니다.',
+          targetAudience: '수험생, 야간·교대 근무자 및 고강도 직군 직장인'
+        }
+      };
+
+      /***********************************************************************
+       * 2. State & Utility Functions
+       ***********************************************************************/
+      let currentEvaluation = null;
+      let evaluationHistory = loadHistory();
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, Math.round(val)));
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#039;');
+      }
+
+      function loadHistory() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (err) {
+          return [];
+        }
+      }
+
+      function saveHistory(list) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        } catch (err) {
+          // Ignore storage quota errors
+        }
+      }
+
+      function showToast(message, type) {
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+
+        const styles = {
+          success: 'bg-emerald-900 text-emerald-50 border-emerald-700',
+          warning: 'bg-amber-900 text-amber-50 border-amber-700',
+          error: 'bg-rose-900 text-rose-50 border-rose-700',
+          info: 'bg-slate-900 text-slate-50 border-slate-700'
+        };
+        const icons = {
+          success: 'fa-circle-check text-emerald-400',
+          warning: 'fa-triangle-exclamation text-amber-400',
+          error: 'fa-circle-xmark text-rose-400',
+          info: 'fa-circle-info text-cyan-400'
+        };
+
+        const toast = document.createElement('div');
+        toast.className = 'pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-medium animate-fade-in-up ' + (styles[type] || styles.info);
+        toast.innerHTML = '<i class="fa-solid ' + (icons[type] || icons.info) + ' shrink-0"></i><span>' + escapeHtml(message) + '</span>';
+        container.appendChild(toast);
+
+        setTimeout(function () {
+          toast.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
+          toast.style.opacity = '0';
+          toast.style.transform = 'translateY(-6px)';
+          setTimeout(function () {
+            toast.remove();
+          }, 320);
+        }, 2800);
+      }
+
+      function animateNumber(el, start, end, duration) {
+        if (!el) return;
+        const startTime = performance.now();
+        function update(now) {
+          const elapsed = now - startTime;
+          const progress = Math.min(elapsed / duration, 1);
+          const eased = 1 - Math.pow(1 - progress, 3);
+          el.textContent = Math.round(start + (end - start) * eased);
+          if (progress < 1) {
+            requestAnimationFrame(update);
+          }
+        }
+        requestAnimationFrame(update);
+      }
+
+      /***********************************************************************
+       * 3. Standard Ethics Rubric Evaluation Engine (Pure Client-Side)
+       ***********************************************************************/
+      function sanitizeEvaluation(raw, inputData) {
+        const categories = Array.isArray(raw.categoryDetails) && raw.categoryDetails.length === 4
+          ? raw.categoryDetails.map(function (c) {
+              return {
+                name: String(c.name || '평가 항목'),
+                score: clamp(Number(c.score) || 0, 0, 25),
+                maxScore: 25,
+                reason: String(c.reason || '')
+              };
+            })
+          : [];
+
+        const computedTotal = categories.reduce(function (sum, c) {
+          return sum + c.score;
+        }, 0);
+        const isPass = computedTotal >= PASS_THRESHOLD;
+
+        return {
+          id: 'eval_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          timestamp: new Date().toISOString(),
+          input: {
+            techName: inputData.techName,
+            corePrinciple: inputData.corePrinciple,
+            purposeEffect: inputData.purposeEffect,
+            targetAudience: inputData.targetAudience
+          },
+          totalScore: computedTotal,
+          isPass: isPass,
+          verdict: isPass ? '상용화 승인 (PASS)' : '보완 필요 (HOLD / REJECT)',
+          summary: String(raw.summary || ''),
+          categoryDetails: categories,
+          sideEffects: Array.isArray(raw.sideEffects) ? raw.sideEffects.slice(0, 4) : [],
+          safeguards: Array.isArray(raw.safeguards) ? raw.safeguards.slice(0, 4) : [],
+          engineLabel: '표준 윤리 루브릭 평가'
+        };
+      }
+
+      function evaluateTechnology(inputData) {
+        const combined = (
+          inputData.techName + ' ' +
+          inputData.corePrinciple + ' ' +
+          inputData.purposeEffect + ' ' +
+          inputData.targetAudience
+        ).toLowerCase();
+
+        // [PASS 1] 오프라인 점자·음성 안내기 (SenseGuide Mini) — 92점 (22+24+24+22)
+        if (combined.includes('senseguide') || (combined.includes('점자') && combined.includes('온디바이스'))) {
+          return sanitizeEvaluation({
+            summary: '온디바이스 프라이버시 보호, 물리적 제어권 보장, 보편적 이동권 향상이라는 윤리적 설계 원칙을 충실히 충족했습니다. 현장 안내 인력 유지 등 경미한 모니터링 조건으로 상용화를 승인합니다.',
+            categoryDetails: [
+              {
+                name: '의도치 않은 사회적 연쇄 반응 (허밍버드 효과)',
+                score: 22,
+                maxScore: 25,
+                reason: '대중화 시 공공시설의 대면 안내 인력 축소 압력이 생기거나 물리적 점자블록 유지보수가 소홀해질 위험이 있어 지속적인 모니터링이 필요합니다.'
+              },
+              {
+                name: '취약 계층 및 형평성',
+                score: 24,
+                maxScore: 25,
+                reason: '시각장애인과 저시력 고령층의 독립적 이동권을 크게 향상시키며, 기기 구매 비용 격차를 줄이기 위해 공공 대여·바우처 연계를 권장합니다.'
+              },
+              {
+                name: '인간 자율성 및 권리 보호',
+                score: 24,
+                maxScore: 25,
+                reason: '외부 서버 전송 없는 온디바이스 처리로 위치 추적·프로파일링을 원천 차단하며, 물리 스위치로 사용자가 언제든 전원과 안내 강도를 제어할 수 있습니다.'
+              },
+              {
+                name: '안전성 및 복구 가능성',
+                score: 22,
+                maxScore: 25,
+                reason: '배터리 방전이나 센서 오작동 시에도 기존 흰지팡이와 물리 점자블록으로 즉시 대체 가능하여 치명적 사고 위험이 매우 낮습니다.'
+              }
+            ],
+            sideEffects: [
+              {
+                stage: '1차 직접 영향',
+                title: '배터리 방전·안내판 훼손 시 일시적 이동 혼선',
+                description: '기기 안내 의존도가 높아질수록 배터리 소진이나 저조도 환경·표지판 훼손으로 OCR 인식이 실패할 때 순간적인 길 잃음 위험이 커질 수 있습니다.'
+              },
+              {
+                stage: '2차 사회적 파급',
+                title: '공공기관의 대면 안내 인력 축소 명분화',
+                description: '지자체와 병원이 기기 보급을 이유로 현장 안내 직원이나 자원봉사자 배치를 줄이려는 예산 절감 압력이 발생할 수 있습니다.'
+              },
+              {
+                stage: '3차 장기 부작용',
+                title: '물리적 무장애(Barrier-Free) 인프라 관리 소홀',
+                description: '장기적으로 파손된 점자블록 교체나 음성신호기 정비가 미뤄져 기기를 보유하지 못한 시각장애인의 이동 환경이 오히려 후퇴할 우려가 있습니다.'
+              }
+            ],
+            safeguards: [
+              '공공시설 도입 시 기존 점자블록 유지보수와 현장 대면 안내 인력을 축소하지 못하도록 조례·운영 가이드라인을 병행하세요.',
+              '경제적 취약 계층의 접근성 격차를 해소하기 위해 장애인 보조기기 바우처 및 공공기관 무료 대여 프로그램을 연계하세요.',
+              '배터리 잔량 15% 이하 사전 진동 경고와 함께, 인식 신뢰도가 낮을 때는 추측 안내를 멈추고 즉시 확인 요청 메시지를 출력하도록 설계하세요.'
+            ]
+          }, inputData);
+        }
+
+        // [PASS 2] 비상용 태양광 정수·수질 감지 보틀 (PureSolar Guard) — 89점 (21+23+24+21)
+        if (combined.includes('puresolar') || (combined.includes('태양광') && combined.includes('정수'))) {
+          return sanitizeEvaluation({
+            summary: '재난·취약 계층의 생명권을 지키고 플라스틱 폐기물을 줄이며 프라이버시 침해 요소가 없는 우수한 적정기술입니다. 화학 오염 한계 고지를 전제로 상용화를 승인합니다.',
+            categoryDetails: [
+              {
+                name: '의도치 않은 사회적 연쇄 반응 (허밍버드 효과)',
+                score: 21,
+                maxScore: 25,
+                reason: '휴대용 정수 보급 확대가 긍정적이지만, 지자체가 근본적인 상수도 인프라 투자를 지연하는 2차 정책 효과로 이어지지 않도록 감시가 필요합니다.'
+              },
+              {
+                name: '취약 계층 및 형평성',
+                score: 23,
+                maxScore: 25,
+                reason: '표준 규격의 오픈소스 부품 설계로 누구나 분해·수리 가능해 장기 유지비를 크게 낮춥니다. 초기 구매 단가 부담이 큰 지역은 NGO·지자체 공동 보급이 적합합니다.'
+              },
+              {
+                name: '인간 자율성 및 권리 보호',
+                score: 24,
+                maxScore: 25,
+                reason: '네트워크 연결, 위치 추적, 사용자 행동 데이터 수집 기능이 전혀 없으며 필터 교체 알림과 수동 살균 모드를 사용자가 직접 선택할 수 있습니다.'
+              },
+              {
+                name: '안전성 및 복구 가능성',
+                score: 21,
+                maxScore: 25,
+                reason: 'UV-C LED는 미생물 살균에는 효과적이나 중금속·화학 오염물질은 완벽히 제거하기 어렵습니다. \'미생물 살균 전용\' 경고 표기와 이중 안전 안내가 필수적입니다.'
+              }
+            ],
+            sideEffects: [
+              {
+                stage: '1차 직접 영향',
+                title: 'LED 녹색 표시 맹신으로 인한 화학 오염 음용 위험',
+                description: '탁도와 미생물만 검사하는 센서의 녹색 표시를 "모든 오염물질이 없는 완전 안전한 물"로 오해해 중금속·농약 혼입수를 마실 가능성이 있습니다.'
+              },
+              {
+                stage: '2차 사회적 파급',
+                title: '저가 모조 필터·부품 유통에 따른 신뢰도 저하',
+                description: '오픈소스 구조 확산 과정에서 성능이 검증되지 않은 비규격 필터나 약한 UV-C LED 모조품이 유통되어 수인성 질병 예방 효과가 떨어질 수 있습니다.'
+              },
+              {
+                stage: '3차 장기 부작용',
+                title: '지자체·정부의 공공 상수도 인프라 투자 지연',
+                description: '개별 주민의 자구책인 휴대용 정수 보급이 확산될수록, 단수·오염 취약 지역의 근본적인 상하수도 시설 확충 책임이 개인에게 전가될 수 있습니다.'
+              }
+            ],
+            safeguards: [
+              '본체 뚜껑과 LED 표시부 주변에 "미생물 살균 전용(중금속·화학 오염물질 제거 불가)" 주의 문구를 지워지지 않는 각인으로 표기하세요.',
+              '탁도·미생물 센서 자체 고장 시 녹색 대신 즉시 황색·적색 경고등을 점등하는 페일세이프(Fail-safe) 회로를 기본 적용하세요.',
+              '재난 구호·취약 지역 보급 시 지자체 및 NGO와 연계해 초기 무상 지원 모델과 정기 필터 교체 체계를 함께 구축하세요.'
+            ]
+          }, inputData);
+        }
+
+        // [FAIL 1] 감정 분석 기반 AI 채용·승진 면접관 (EmotiHire AI) — 54점 (13+12+14+15)
+        if (combined.includes('emotihire') || (combined.includes('감정 분석') && combined.includes('면접'))) {
+          return sanitizeEvaluation({
+            summary: '인간의 내면 태도를 미세 표정·음성으로 단정하는 비과학적 블랙박스 평가로, 구조적 차별과 권리 침해 위험이 매우 높습니다. 현 상태의 상용화를 보류하며 전면 재설계를 권고합니다.',
+            categoryDetails: [
+              {
+                name: '의도치 않은 사회적 연쇄 반응 (허밍버드 효과)',
+                score: 13,
+                maxScore: 25,
+                reason: '취업 시장에 \'감정 연기 학원·표정 코칭\' 산업이 비대해지고, 비슷한 반응만 보이는 획일적 인재가 선발되어 장기적으로 조직 다양성과 창의성이 붕괴됩니다.'
+              },
+              {
+                name: '취약 계층 및 형평성',
+                score: 12,
+                maxScore: 25,
+                reason: '안면 마비, 신경다양성(자폐 스펙트럼 등), 지역 사투리, 고령층 등 표정·발화 특성이 비주류인 지원자가 알고리즘에 의해 체계적으로 감점·배제될 위험이 극대합니다.'
+              },
+              {
+                name: '인간 자율성 및 권리 보호',
+                score: 14,
+                maxScore: 25,
+                reason: '생체·감정 데이터를 무단 프로파일링하며, 블랙박스 자동 판정 때문에 지원자의 설명 요구권과 인간 면접관에게 재검토를 요청할 권리가 심각하게 침해됩니다.'
+              },
+              {
+                name: '안전성 및 복구 가능성',
+                score: 15,
+                maxScore: 25,
+                reason: '탈락자에게 구체적 사유나 이의 제기 절차를 제공하지 않아 잘못된 판정을 바로잡을 수 없고, 편향 데이터가 누적되면서 차별이 자동으로 재생산됩니다.'
+              }
+            ],
+            sideEffects: [
+              {
+                stage: '1차 직접 영향',
+                title: '지원자의 극심한 심리적 위축 및 표정 연기 강요',
+                description: '구직자가 직무 역량과 무관하게 카메라 앞에서의 시선 고정과 미소 강도를 신경 쓰며 면접의 본질이 왜곡됩니다.'
+              },
+              {
+                stage: '2차 사회적 파급',
+                title: 'AI 면접 우회 사교육 시장 팽창 및 계층 격차',
+                description: '고비용 \'감정·억양 최적화 코칭\'과 전용 조명·장비를 구매할 수 있는 지원자만 유리해져 채용 공정성이 오히려 악화됩니다.'
+              },
+              {
+                stage: '3차 장기 부작용',
+                title: '조직 다양성 붕괴 및 제도적 차별의 자동 재생산',
+                description: '장애인·신경다양성·비주류 문화권 인재가 지속적으로 탈락해 기업 내부의 혁신 역량이 떨어지고 편향이 합법적 지표로 고착화됩니다.'
+              }
+            ],
+            safeguards: [
+              '표정·음성 톤 등 생체·감정 기반 점수화 모듈을 전면 제거하고, 직무와 직접 관련된 역량·과제 중심 평가로 모델을 재설계하세요.',
+              '모든 탈락·감점 결과에 대한 구체적 평가 근거 공개와 인간 평가위원에게 재심의를 요구할 수 있는 공식 이의 제기 절차를 의무화하세요.',
+              '출시 전 독립 제3자 감사 기관을 통해 장애인·연령·성별·방언별 편향성 검증 테스트를 통과하고 결과를 투명하게 공개하세요.'
+            ]
+          }, inputData);
+        }
+
+        // [FAIL 2] 신경 자극형 수면 압축 웨어러블 (HyperSleep X) — 46점 (10+12+12+12)
+        if (combined.includes('hypersleep') || (combined.includes('수면 압축') && combined.includes('전류'))) {
+          return sanitizeEvaluation({
+            summary: '장기 신경학적 안전성이 검증되지 않았고, 생체 데이터의 외부 연동과 노동·입시 경쟁 악화라는 심각한 허밍버드 효과를 초래합니다. 즉각 상용화를 불허합니다.',
+            categoryDetails: [
+              {
+                name: '의도치 않은 사회적 연쇄 반응 (허밍버드 효과)',
+                score: 10,
+                maxScore: 25,
+                reason: '전구의 발명이 야간 교대 노동을 만들었듯, \'4시간 수면\'이 새로운 사회적 기준으로 굳어져 장시간 노동과 과열 입시 경쟁이 강요되는 연쇄 반응이 발생합니다.'
+              },
+              {
+                name: '취약 계층 및 형평성',
+                score: 12,
+                maxScore: 25,
+                reason: '고소득층은 자연 수면과 건강권을 지키는 반면, 생계형 노동자와 수험생은 기기 착용을 사실상 압박받는 \'생체 시간 불평등\'이 심화됩니다.'
+              },
+              {
+                name: '인간 자율성 및 권리 보호',
+                score: 12,
+                maxScore: 25,
+                reason: '수면 중 뇌파·심박 데이터가 클라우드로 전송되어 고용주·보험사·관리자에게 노출될 경우 휴식할 권리와 신체 자기결정권이 심각하게 훼손됩니다.'
+              },
+              {
+                name: '안전성 및 복구 가능성',
+                score: 12,
+                maxScore: 25,
+                reason: '인위적 전기 자극이 장기적인 뇌 신경 가소성, 기억력, 심혈관계, 정신건강에 미치는 부작용이 검증되지 않았으며 손상 시 원상 복구가 어렵습니다.'
+              }
+            ],
+            sideEffects: [
+              {
+                stage: '1차 직접 영향',
+                title: '수면 구조 왜곡으로 인한 집중력 저하 및 신체 피로 누적',
+                description: 'REM 수면 등 자연스러운 회복 주기를 생략하고 깊은 수면만 강제 고정하면서 기억 정리 장애, 두통, 정서 불안이 나타날 수 있습니다.'
+              },
+              {
+                stage: '2차 사회적 파급',
+                title: '직장·입시 현장의 사실상 의무 착용 압박',
+                description: '\'컨디션 대시보드\'를 확인한 고용주나 관리자가 수면 압축을 전제로 추가 근무와 야간 학습량을 배정해 휴식권이 무력화됩니다.'
+              },
+              {
+                stage: '3차 장기 부작용',
+                title: '생체 시간 불평등 고착 및 사회 전체의 만성 번아웃',
+                description: '자연 수면을 누리는 상위 계층과 전기 자극에 의존해 시간을 착취당하는 취약 계층으로 사회가 분열되고 장기 의료비 부담이 폭증합니다.'
+              }
+            ],
+            safeguards: [
+              '수면 압축 목적의 미세 전류 자극은 장기 임상 안전성이 입증될 때까지 상용 출시를 전면 보류하고 의료기기 규제 심의를 거치세요.',
+              '고용주·학교·보험사에 뇌파 및 수면 데이터를 전송하는 클라우드 대시보드 연동 기능을 완전히 삭제하고 법적으로 공유를 금지하세요.',
+              '사용 시간 상한선(예: 연속 사용 제한)과 이상 심박·뇌파 감지 시 즉시 자극을 차단하는 하드웨어 안전 회로를 의무 탑재하세요.'
+            ]
+          }, inputData);
+        }
+
+        // Emerging Technology Domain-Aware Scoring
+        const isEcoCooling = /수동 복사냉각|복사냉각|전기 없이|온실가스|친환경|무전원/.test(combined);
+        const isRemediation = /pfas|분해|정화|오염 제거|폐수|지하수|과불화화합물/.test(combined);
+        const isAssistive = /점자|보청|휠체어|오프라인|온디바이스|수동|태양광/.test(combined);
+        const isMedicalBiotech = /mrna|암 백신|백신|유전 정보|환자|정밀 표적|임상|의료/.test(combined);
+        const isAutonomousRisk = /에이전트|ai agent|자율|api 호출|자동화|감정 분석|감시|생체|신경 자극|수면 압축|딥페이크|얼굴 인식|채용|무인/.test(combined);
+
+        // 1) 수동 복사냉각 소재 (89점 PASS)
+        if (isEcoCooling && !isAutonomousRisk) {
+          return sanitizeEvaluation({
+            summary: '전기를 쓰지 않고 온실가스를 줄이는 친환경 적정기술로 윤리적 안전성과 자율성이 매우 우수합니다. 초기 보급 격차 및 겨울철 난방 효율 모니터링을 권고하며 상용화를 승인합니다.',
+            categoryDetails: [
+              { name: '의도치 않은 사회적 연쇄 반응 (허밍버드 효과)', score: 22, maxScore: 25, reason: '전력 소비를 줄여 긍정적이지만, 겨울철 난방 부하가 소폭 늘어나거나 도시 전체의 열섬·반사 환경이 변화할 수 있어 계절별 모니터링이 필요합니다.' },
+              { name: '취약 계층 및 형평성', score: 22, maxScore: 25, reason: '폭염 취약 주거지에 큰 도움을 줄 수 있으나, 초기 시공 단가 부담으로 저소득층보다 신축·고급 건물부터 우선 적용되는 격차가 생길 수 있습니다.' },
+              { name: '인간 자율성 및 권리 보호', score: 23, maxScore: 25, reason: '무전원·비네트워크 방식이라 개인정보 수집이나 행동 통제 우려가 전혀 없으며, 사용자가 시공 여부를 자유롭게 선택할 수 있습니다.' },
+              { name: '안전성 및 복구 가능성', score: 22, maxScore: 25, reason: '물리적 소재 기반이라 오작동 위험이 낮으나, 자외선·오염에 따른 장기 반사율 저하와 눈부심(광공해) 영향을 사전 검증하는 것이 좋습니다.' }
+            ],
+            sideEffects: [
+              { stage: '1차 직접 영향', title: '겨울철 난방 에너지 증가 및 표면 오염', description: '연중 열을 방출하는 특성상 추운 계절에는 건물 보온 효율이 떨어질 수 있으며, 미세먼지·빗물 오염 시 냉각 성능이 빠르게 감소합니다.' },
+              { stage: '2차 사회적 파급', title: '고급·신축 건축물 위주 보급 및 기후 불평등', description: '초기 설치 비용 때문에 정작 폭염에 가장 취약한 노후 주택·쪽방촌에는 보급이 늦어져 냉방 복지 격차가 벌어질 수 있습니다.' },
+              { stage: '3차 장기 부작용', title: '도시 반사광(눈부심) 및 미세기후 변화', description: '고반사 도료가 도시 전역에 대규모 적용될 경우 보행자·운전자 눈부심 민원과 국지적 대기 흐름 변화가 발생할 수 있습니다.' }
+            ],
+            safeguards: [
+              '지자체 공공주택 및 폭염 취약 계층 주거지를 우선 지원하는 보조금·무상 도포 프로그램을 연계하세요.',
+              '고반사율로 인한 눈부심(광공해)을 줄이기 위해 무광·확산 반사 마감 처리와 계절별 온도 변화 시뮬레이션을 거치세요.',
+              '코팅 노후화 시 미세플라스틱이나 유해 입자가 빗물에 흘러가지 않도록 친환경 내후성 인증을 의무화하세요.'
+            ]
+          }, inputData);
+        }
+
+        // 2) PFAS 분해 기술 (90점 PASS)
+        if (isRemediation && !isAutonomousRisk) {
+          return sanitizeEvaluation({
+            summary: '난분해성 유해 물질을 영구 제거해 생태계와 시민 건강을 보호하는 공공 가치 높은 기술입니다. 2차 부산물 검출 관리 및 오염원 감축 정책 병행을 조건으로 상용화를 승인합니다.',
+            categoryDetails: [
+              { name: '의도치 않은 사회적 연쇄 반응 (허밍버드 효과)', score: 22, maxScore: 25, reason: '오염 정화 효과는 뛰어나지만, 사후 정화 기술에 대한 믿음으로 기업들이 유해 화학물질 사용 감축을 미루는 도덕적 해이가 생길 수 있습니다.' },
+              { name: '취약 계층 및 형평성', score: 23, maxScore: 25, reason: '산업단지·농촌 인근 주민의 식수 안전을 크게 높여 환경 불평등 해소에 기여합니다. 중소 지자체 도입 비용 지원이 병행되면 이상적입니다.' },
+              { name: '인간 자율성 및 권리 보호', score: 23, maxScore: 25, reason: '개인 데이터 수집이나 감시 요소가 없는 공공 환경 인프라 기술로, 처리 결과 수질 데이터를 주민에게 투명하게 공개할 수 있습니다.' },
+              { name: '안전성 및 복구 가능성', score: 22, maxScore: 25, reason: '고온·고압·전기화학 분해 과정에서 예상치 못한 2차 부산물 가스나 높은 전력 소비가 발생하지 않도록 상시 모니터링이 필요합니다.' }
+            ],
+            sideEffects: [
+              { stage: '1차 직접 영향', title: '처리 과정의 고에너지 소비 및 부산물 발생', description: '강력한 탄소-불소 결합을 끊는 과정에서 전력 사용량이 급증하거나 미량 2차 유해 부산물이 생성될 가능성이 있습니다.' },
+              { stage: '2차 사회적 파급', title: '정화 시설의 저소득·외곽 지역 편중 우려', description: '대규모 폐수 정화 설비가 특정 지역에 집중되면서 지역 주민의 수용성 갈등 및 처리 비용 전가가 나타날 수 있습니다.' },
+              { stage: '3차 장기 부작용', title: '배출 기업의 오염원 감축 유인 약화', description: '‘나중에 기술로 분해하면 된다’는 인식이 확산되어 유해 화학물질 자체를 대체·금지하는 근본적 규제 노력이 지연될 수 있습니다.' }
+            ],
+            safeguards: [
+              '처리 후 방류수 및 배기가스 내 2차 부산물 잔류 여부를 실시간 측정하고 지역 주민에게 투명하게 공개하세요.',
+              '정화 설비 운영에 재생에너지를 연계해 탄소 배출 상쇄 효과를 확보하고, 오염자 부담 원칙에 따라 처리 비용을 부과하세요.',
+              'PFAS 대체 친환경 소재 전환 규제와 병행해 사후 정화가 면죄부가 되지 않도록 제도적 장치를 마련하세요.'
+            ]
+          }, inputData);
+        }
+
+        // 3) 맞춤형 mRNA 암 백신 (80점 HOLD)
+        if (isMedicalBiotech && !isAutonomousRisk) {
+          return sanitizeEvaluation({
+            summary: '치료 효과와 혁신성은 매우 높으나, 고비용으로 인한 의료 형평성 격차와 민감한 유전 정보 보호 대책이 보완되어야 합니다. 조건부 검토 후 단계적 도입을 권고합니다.',
+            categoryDetails: [
+              { name: '의도치 않은 사회적 연쇄 반응 (허밍버드 효과)', score: 20, maxScore: 25, reason: '치료 생존율을 획기적으로 높이지만, 고비용 정밀 의료가 확대되며 건강 수명의 계층별 양극화가 새로운 사회 문제로 떠오를 수 있습니다.' },
+              { name: '취약 계층 및 형평성', score: 17, maxScore: 25, reason: '환자 맞춤형 유전체 분석과 mRNA 합성은 단가가 매우 높아 건강보험 미적용 시 고소득층만 접근 가능한 의료 불평등 위험이 큽니다.' },
+              { name: '인간 자율성 및 권리 보호', score: 21, maxScore: 25, reason: '환자의 민감한 종양·유전 정보가 대량 수집되므로 보험사·제약사의 2차 활용 금지 및 엄격한 사전 동의 절차가 필수입니다.' },
+              { name: '안전성 및 복구 가능성', score: 22, maxScore: 25, reason: '표적 치료로 기존 항암제 대비 부작용이 적을 수 있으나, 개인별 장기 면역 반응 및 희귀 이상 사례에 대한 추적 임상이 계속 요구됩니다.' }
+            ],
+            sideEffects: [
+              { stage: '1차 직접 영향', title: '희귀 면역 이상 반응 및 치료 지연 위험', description: '개별 종양 분석·맞춤 합성 기간 동안 암이 진행되거나 예상치 못한 자가면역 반응이 나타날 수 있습니다.' },
+              { stage: '2차 사회적 파급', title: '유전 데이터 유출 및 보험·고용 차별 우려', description: '환자의 유전체 정보가 외부로 유출되거나 상업화될 경우 개인·가족의 보험 가입 거절 등 차별 근거로 악용될 수 있습니다.' },
+              { stage: '3차 장기 부작용', title: '의료 접근성에 따른 생명권 양극화', description: '고비용 맞춤 치료가 표준화되면서 경제적 여건이 부족한 환자들은 상대적으로 생존율 격차가 벌어지는 구조적 불평등이 심화됩니다.' }
+            ],
+            safeguards: [
+              '종양·유전체 데이터의 2차 상업적 이용을 법적으로 차단하고 치료 종료 후 즉시 파기 옵션을 환자에게 부여하세요.',
+              '국가 건강보험 급여화, 공적 기금, 다국적 특허 풀 등을 통해 저소득층·개발도상국 환자의 접근성 보장 방안을 마련하세요.',
+              '대규모 임상과 시판 후 장기 추적 레지스트리를 구축해 희귀 면역 부작용을 신속히 탐지하고 보상 체계를 갖추세요.'
+            ]
+          }, inputData);
+        }
+
+        // 4) 자율 AI 에이전트 (56점 HOLD/REJECT)
+        if (isAutonomousRisk) {
+          return sanitizeEvaluation({
+            summary: '높은 생산성 이면에 인간의 통제권 상실, 연쇄 오작동 복구 불가, 대규모 고용 재편이라는 심각한 허밍버드 효과가 예측됩니다. 명확한 안전장치와 승인 절차 도입 전까지 상용화를 보류합니다.',
+            categoryDetails: [
+              { name: '의도치 않은 사회적 연쇄 반응 (허밍버드 효과)', score: 13, maxScore: 25, reason: '연쇄적 업무 자동화로 인해 신입·초급 사무·개발 직무가 급감하며 노동시장 사다리 붕괴와 책임 소재 공백이 연쇄적으로 발생합니다.' },
+              { name: '취약 계층 및 형평성', score: 14, maxScore: 25, reason: 'AI 에이전트 활용 역량과 구독 비용 격차로 중소기업·비숙련 노동자가 시장에서 빠르게 도태되는 이중 구조가 심화됩니다.' },
+              { name: '인간 자율성 및 권리 보호', score: 14, maxScore: 25, reason: '외부 API 호출과 데이터 수정을 자율 수행하면서 인간이 최종 결과를 검토·통제할 기회를 잃고 권한 오남용·개인정보 유출 위험이 급증합니다.' },
+              { name: '안전성 및 복구 가능성', score: 15, maxScore: 25, reason: '다단계 작업 중 잘못된 파일 삭제, 결제 실행, 보안 설정 변경이 연쇄적으로 일어나면 원상 복구가 매우 어렵고 사고 추적이 복잡합니다.' }
+            ],
+            sideEffects: [
+              { stage: '1차 직접 영향', title: '연쇄 API 오작동 및 데이터 훼손 사고', description: '하위 작업 중 작은 판단 오류가 외부 서비스 호출과 데이터베이스 수정으로 증폭되어 대규모 시스템 장애나 정보 유출을 초래합니다.' },
+              { stage: '2차 사회적 파급', title: '초급·사무 직군 채용 축소 및 책임 회피', description: '기업이 AI 에이전트로 인력을 대체하면서 청년층 경력 진입로가 막히고, 사고 발생 시 개발사·운용사 간 법적 책임 공백이 생깁니다.' },
+              { stage: '3차 장기 부작용', title: '인간의 핵심 업무 이해력 및 통제력 약화', description: '자동화 시스템에 장기 의존하면서 문제가 발생했을 때 인간이 시스템을 직접 진단·수동 복구할 역량이 사회 전반에서 소실됩니다.' }
+            ],
+            safeguards: [
+              '결제·데이터 삭제·외부 전송 등 고위험 작업 실행 전 반드시 인간의 최종 승인을 거치는 Human-in-the-Loop 절차를 의무화하세요.',
+              '모든 API 호출과 파일 수정 내역을 변경 불가능한 감사 로그(Audit Log)로 기록하고 원클릭 롤백·비상 차단(Kill Switch)을 구축하세요.',
+              '자동화 도입 시 에이전트 권한을 최소 필요 범위(Least Privilege)로 제한하고 오류 책임 주체를 계약·약관에 명확히 규정하세요.'
+            ]
+          }, inputData);
+        }
+
+        // 5) General custom keyword-based scoring
+        const hasSafetyMention = /안전|검증|동의|투명|책임|보안|윤리|수리|오픈소스/.test(combined);
+        const hasPrivacyRisk = /표정|음성|얼굴|시선|감시|추적|카메라/.test(combined);
+
+        let c1 = isAssistive ? 22 : 19;
+        let c2 = isAssistive ? 23 : 19;
+        let c3 = isAssistive ? 23 : 19;
+        let c4 = isAssistive ? 21 : 20;
+
+        if (hasPrivacyRisk && !isAssistive) { c3 -= 3; c2 -= 1; }
+        if (hasSafetyMention) { c2 += 1; c3 += 1; c4 += 1; }
+
+        c1 = clamp(c1, 10, 24);
+        c2 = clamp(c2, 10, 24);
+        c3 = clamp(c3, 10, 24);
+        c4 = clamp(c4, 10, 24);
+
+        const total = c1 + c2 + c3 + c4;
+        const isPass = total >= PASS_THRESHOLD;
+
+        return sanitizeEvaluation({
+          summary: isPass
+            ? '전반적인 윤리 설계 수준이 우수하여 상용화 승인이 가능하나, 장기적 연쇄 반응에 대한 지속적 모니터링이 필요합니다.'
+            : '의도치 않은 사회적 부작용 및 권리 침해 위험이 감지되어 상용화 전 설계 단계의 윤리적 보완이 반드시 선행되어야 합니다.',
+          categoryDetails: [
+            {
+              name: '의도치 않은 사회적 연쇄 반응 (허밍버드 효과)',
+              score: c1,
+              maxScore: 25,
+              reason: isAssistive
+                ? '사용자 편의와 자립도를 높이지만, 장기적으로 기존의 대면 지원이나 물리적 보조 인프라가 축소되지 않도록 병행 관리가 필요합니다.'
+                : '효율성 중심으로 설계된 기술은 본래 의도와 달리 기존 일자리 구조나 인간관계 방식에 장기적인 파급 효과를 낳습니다.'
+            },
+            {
+              name: '취약 계층 및 형평성',
+              score: c2,
+              maxScore: 25,
+              reason: isAssistive
+                ? '정보·신체적 취약 계층의 접근성을 실질적으로 향상시키며, 비용 격차를 줄이기 위한 공공 보급 연계를 권장합니다.'
+                : '기술 접근성 및 비용 격차로 인해 사회적 약자가 혜택에서 소외되거나 새로운 불평등이 심화될 수 있습니다.'
+            },
+            {
+              name: '인간 자율성 및 권리 보호',
+              score: c3,
+              maxScore: 25,
+              reason: (hasPrivacyRisk && !isAssistive)
+                ? '음성·표정·생체 등 민감한 개인정보 수집과 자동 판단 과정에서 사용자의 자기결정권과 프라이버시가 침해될 우려가 있습니다.'
+                : '사용자가 기술의 작동 여부를 스스로 선택하고 필요 시 수동으로 제어할 수 있는 설계가 중요합니다.'
+            },
+            {
+              name: '안전성 및 복구 가능성',
+              score: c4,
+              maxScore: 25,
+              reason: '예상치 못한 오작동이나 배터리·부품 노후화 시에도 기존 수단으로 안전하게 대체·복구할 수 있는 구조를 유지해야 합니다.'
+            }
+          ],
+          sideEffects: [
+            {
+              stage: '1차 직접 영향',
+              title: isAssistive ? '기기 의존도 상승 및 일시적 고장 혼선' : '과도한 효율화 및 인간 판단 축소',
+              description: inputData.techName + ' 사용이 익숙해질수록 기기 방전·오작동 시 즉각적인 대처 능력이 저하될 수 있습니다.'
+            },
+            {
+              stage: '2차 사회적 파급',
+              title: '규범 변화 및 접근성 격차 형성',
+              description: inputData.targetAudience + ' 내에서 기술을 보유·활용하지 못하는 집단이 상대적 불이익을 겪을 가능성이 있습니다.'
+            },
+            {
+              stage: '3차 장기 부작용',
+              title: '기존 인프라 및 사회적 안전망 변화',
+              description: '에디슨의 전구가 24시간 교대 근무를 낳았듯, 장기적으로 기존 대면 지원 체계나 생활 리듬이 예상 밖으로 재편될 수 있습니다.'
+            }
+          ],
+          safeguards: [
+            '설계 초기 단계에 독립된 기술 윤리 심의 및 취약 계층 대상 모의 테스트를 의무화하세요.',
+            '자동화된 기능에 대해 사용자가 설명을 요구하거나 수동으로 제어·중단할 수 있는 절차(Opt-out)를 도입하세요.',
+            '예상치 못한 연쇄 부작용이 감지될 즉시 시스템을 중단·롤백할 수 있는 안전장치와 정기 점검 체계를 구축하세요.'
+          ]
+        }, inputData);
+      }
+
+      /***********************************************************************
+       * 4. Rendering & History Management
+       ***********************************************************************/
+      function renderEvaluation(evalData) {
+        currentEvaluation = evalData;
+
+        const emptyStateEl = document.getElementById('empty-state');
+        const resultDashboardEl = document.getElementById('result-dashboard');
+        const verdictCard = document.getElementById('verdict-card');
+        const verdictBadge = document.getElementById('verdict-badge');
+        const scoreRing = document.getElementById('score-gauge-ring');
+        const totalScoreText = document.getElementById('total-score-text');
+
+        if (emptyStateEl) emptyStateEl.classList.add('hidden');
+        if (resultDashboardEl) resultDashboardEl.classList.remove('hidden');
+
+        const isPass = evalData.totalScore >= PASS_THRESHOLD;
+
+        if (verdictCard) {
+          verdictCard.className = isPass
+            ? 'rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50/70 via-white to-white p-5 sm:p-6 shadow-sm'
+            : 'rounded-2xl border border-rose-200 bg-gradient-to-br from-rose-50/70 via-white to-white p-5 sm:p-6 shadow-sm';
+        }
+
+        if (verdictBadge) {
+          verdictBadge.className = isPass
+            ? 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300'
+            : 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300';
+          verdictBadge.innerHTML = isPass
+            ? '<i class="fa-solid fa-circle-check"></i> 상용화 승인 (PASS · 85점 이상)'
+            : '<i class="fa-solid fa-triangle-exclamation"></i> 보완 필요 (HOLD / REJECT · 84점 이하)';
+        }
+
+        const techNameEl = document.getElementById('result-tech-name');
+        const summaryEl = document.getElementById('result-summary');
+        if (techNameEl) techNameEl.textContent = evalData.input.techName;
+        if (summaryEl) summaryEl.textContent = evalData.summary;
+
+        // Animate score gauge
+        if (scoreRing) {
+          const circumference = 2 * Math.PI * 50;
+          const offset = circumference - (evalData.totalScore / 100) * circumference;
+          scoreRing.style.stroke = isPass ? '#10b981' : (evalData.totalScore >= 70 ? '#f59e0b' : '#e11d48');
+          scoreRing.style.strokeDashoffset = circumference;
+          requestAnimationFrame(function () {
+            setTimeout(function () {
+              scoreRing.style.strokeDashoffset = offset;
+            }, 40);
+          });
+        }
+        animateNumber(totalScoreText, 0, evalData.totalScore, 800);
+
+        // Render 4 Category Bars
+        const categoriesContainer = document.getElementById('categories-container');
+        if (categoriesContainer) {
+          categoriesContainer.innerHTML = evalData.categoryDetails.map(function (cat) {
+            const pct = Math.round((cat.score / cat.maxScore) * 100);
+            const barColor = pct >= 85 ? 'bg-emerald-500' : (pct >= 70 ? 'bg-amber-500' : 'bg-rose-500');
+            const scoreColor = pct >= 85 ? 'text-emerald-700' : (pct >= 70 ? 'text-amber-700' : 'text-rose-700');
+            return (
+              '<div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5">' +
+                '<div class="flex items-center justify-between gap-2 mb-1.5">' +
+                  '<span class="text-xs sm:text-sm font-semibold text-slate-800">' + escapeHtml(cat.name) + '</span>' +
+                  '<span class="text-xs sm:text-sm font-bold ' + scoreColor + ' tabular-nums shrink-0">' + cat.score + ' / ' + cat.maxScore + '점</span>' +
+                '</div>' +
+                '<div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden mb-2">' +
+                  '<div class="bar-fill h-full rounded-full ' + barColor + '" style="width: 0%" data-target-width="' + pct + '%"></div>' +
+                '</div>' +
+                '<p class="text-xs text-slate-600 leading-relaxed">' + escapeHtml(cat.reason) + '</p>' +
+              '</div>'
+            );
+          }).join('');
+
+          setTimeout(function () {
+            categoriesContainer.querySelectorAll('.bar-fill').forEach(function (bar) {
+              bar.style.width = bar.dataset.targetWidth;
+            });
+          }, 60);
+        }
+
+        // Render Side Effects Timeline
+        const sideEffectsContainer = document.getElementById('side-effects-container');
+        if (sideEffectsContainer) {
+          const stageColors = [
+            'bg-sky-100 text-sky-800 border-sky-200',
+            'bg-amber-100 text-amber-800 border-amber-200',
+            'bg-rose-100 text-rose-800 border-rose-200',
+            'bg-purple-100 text-purple-800 border-purple-200'
+          ];
+          sideEffectsContainer.innerHTML = evalData.sideEffects.map(function (item, idx) {
+            const connector = idx < evalData.sideEffects.length - 1 ? '<div class="w-0.5 flex-1 bg-slate-300 mt-1.5"></div>' : '';
+            return (
+              '<div class="relative flex gap-3.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">' +
+                '<div class="flex flex-col items-center shrink-0">' +
+                  '<div class="w-7 h-7 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center">' + (idx + 1) + '</div>' +
+                  connector +
+                '</div>' +
+                '<div class="flex-1 min-w-0">' +
+                  '<div class="flex flex-wrap items-center gap-2 mb-1">' +
+                    '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full border ' + stageColors[idx % stageColors.length] + '">' + escapeHtml(item.stage) + '</span>' +
+                    '<h4 class="text-sm font-bold text-slate-900">' + escapeHtml(item.title) + '</h4>' +
+                  '</div>' +
+                  '<p class="text-xs sm:text-sm text-slate-600 leading-relaxed">' + escapeHtml(item.description) + '</p>' +
+                '</div>' +
+              '</div>'
+            );
+          }).join('');
+        }
+
+        // Render Safeguards Checklist
+        const safeguardsContainer = document.getElementById('safeguards-container');
+        if (safeguardsContainer) {
+          safeguardsContainer.innerHTML = evalData.safeguards.map(function (sg, idx) {
+            return (
+              '<label class="flex items-start gap-3 p-3 rounded-xl bg-emerald-50/50 hover:bg-emerald-50 border border-emerald-200/70 cursor-pointer transition">' +
+                '<input type="checkbox" class="mt-1 h-4 w-4 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500 cursor-pointer" />' +
+                '<span class="text-xs sm:text-sm text-slate-700 leading-relaxed">' +
+                  '<strong class="text-emerald-900 mr-1">보완책 ' + (idx + 1) + '.</strong>' + escapeHtml(sg) +
+                '</span>' +
+              '</label>'
+            );
+          }).join('');
+        }
+      }
+
+      function addToHistory(evalData) {
+        evaluationHistory = [evalData].concat(evaluationHistory.filter(function (i) {
+          return i.id !== evalData.id;
+        })).slice(0, 12);
+        saveHistory(evaluationHistory);
+        renderHistory();
+      }
+
+      function renderHistory() {
+        const historyCountEl = document.getElementById('history-count');
+        const historyListEl = document.getElementById('history-list');
+        if (historyCountEl) historyCountEl.textContent = evaluationHistory.length;
+        if (!historyListEl) return;
+
+        if (evaluationHistory.length === 0) {
+          historyListEl.innerHTML = '<div class="col-span-full text-center py-6 text-xs text-slate-400">저장된 평가 기록이 없습니다.</div>';
+          return;
+        }
+
+        historyListEl.innerHTML = evaluationHistory.map(function (item) {
+          const isPass = item.totalScore >= PASS_THRESHOLD;
+          const dateStr = new Date(item.timestamp).toLocaleString('ko-KR', {
+            month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'
+          });
+          return (
+            '<button type="button" data-history-id="' + escapeHtml(item.id) + '" ' +
+              'class="history-item text-left p-3.5 rounded-xl border border-slate-200 hover:border-slate-400 bg-slate-50 hover:bg-white transition cursor-pointer">' +
+              '<div class="flex items-start justify-between gap-2 mb-1.5">' +
+                '<span class="text-sm font-bold text-slate-900 line-clamp-1">' + escapeHtml(item.input.techName) + '</span>' +
+                '<span class="text-xs font-extrabold tabular-nums px-2 py-0.5 rounded-full shrink-0 ' + (isPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800') + '">' +
+                  item.totalScore + '점' +
+                '</span>' +
+              '</div>' +
+              '<p class="text-[11px] text-slate-500 line-clamp-2 mb-2">' + escapeHtml(item.summary) + '</p>' +
+              '<div class="flex items-center justify-between text-[10px] text-slate-400">' +
+                '<span>' + (isPass ? '✅ PASS' : '⚠️ HOLD / REJECT') + '</span>' +
+                '<span>' + escapeHtml(dateStr) + '</span>' +
+              '</div>' +
+            '</button>'
+          );
+        }).join('');
+
+        historyListEl.querySelectorAll('.history-item').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const found = evaluationHistory.find(function (h) {
+              return h.id === btn.dataset.historyId;
+            });
+            if (!found) return;
+            const techNameInput = document.getElementById('techName');
+            const corePrincipleInput = document.getElementById('corePrinciple');
+            const purposeEffectInput = document.getElementById('purposeEffect');
+            const targetAudienceInput = document.getElementById('targetAudience');
+            if (techNameInput) techNameInput.value = found.input.techName;
+            if (corePrincipleInput) corePrincipleInput.value = found.input.corePrinciple;
+            if (purposeEffectInput) purposeEffectInput.value = found.input.purposeEffect;
+            if (targetAudienceInput) targetAudienceInput.value = found.input.targetAudience;
+            renderEvaluation(found);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            showToast("'" + found.input.techName + "' 평가 기록을 불러왔습니다.", 'info');
+          });
+        });
+      }
+
+      function copyEvaluationReport() {
+        if (!currentEvaluation) return;
+        const e = currentEvaluation;
+        const reportLines = [
+          '[Beyond the Blueprint — 기술 윤리 영향 평가 보고서]',
+          '■ 평가 대상 기술: ' + e.input.techName,
+          '■ 적용 분야/대상: ' + e.input.targetAudience,
+          '■ 총점: ' + e.totalScore + ' / 100점',
+          '■ 판정 결과: ' + e.verdict,
+          '■ 종합 의견: ' + e.summary,
+          '',
+          '[항목별 점수]'
+        ]
+          .concat(e.categoryDetails.map(function (c) {
+            return '- ' + c.name + ': ' + c.score + '/' + c.maxScore + '점 (' + c.reason + ')';
+          }))
+          .concat(['', '[예상되는 의도치 않은 부작용 (Hummingbird Effect)]'])
+          .concat(e.sideEffects.map(function (s, i) {
+            return (i + 1) + '. [' + s.stage + '] ' + s.title + ': ' + s.description;
+          }))
+          .concat(['', '[설계 단계 윤리적 보완책]'])
+          .concat(e.safeguards.map(function (sg, i) {
+            return '- ' + (i + 1) + '. ' + sg;
+          }));
+
+        const textarea = document.createElement('textarea');
+        textarea.value = reportLines.join('\n');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+
+        try {
+          document.execCommand('copy');
+          showToast('평가 리포트가 클립보드에 복사되었습니다!', 'success');
+        } catch (err) {
+          showToast('복사에 실패했습니다. 직접 선택해 복사해 주세요.', 'error');
+        } finally {
+          document.body.removeChild(textarea);
+        }
+      }
+
+      /***********************************************************************
+       * 5. Safe Initialization & Event Binding
+       ***********************************************************************/
+      function initApp() {
+        const formEl = document.getElementById('ethics-form');
+        const techNameInput = document.getElementById('techName');
+        const corePrincipleInput = document.getElementById('corePrinciple');
+        const purposeEffectInput = document.getElementById('purposeEffect');
+        const targetAudienceInput = document.getElementById('targetAudience');
+        const clearFormBtn = document.getElementById('clear-form-btn');
+        const newEvalBtn = document.getElementById('new-eval-btn');
+        const copyReportBtn = document.getElementById('copy-report-btn');
+        const toggleHistoryBtn = document.getElementById('toggle-history-btn');
+        const historyPanelEl = document.getElementById('history-panel');
+        const clearHistoryBtn = document.getElementById('clear-history-btn');
+        const presetButtons = document.querySelectorAll('.preset-btn');
+
+        // Bind preset chips cleanly with active highlight feedback
+        presetButtons.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const key = btn.getAttribute('data-preset');
+            const data = PRESETS[key];
+            if (!data) return;
+
+            if (techNameInput) techNameInput.value = data.techName;
+            if (corePrincipleInput) corePrincipleInput.value = data.corePrinciple;
+            if (purposeEffectInput) purposeEffectInput.value = data.purposeEffect;
+            if (targetAudienceInput) targetAudienceInput.value = data.targetAudience;
+
+            // Highlight selected chip
+            presetButtons.forEach(function (b) {
+              b.classList.remove('ring-2', 'ring-offset-1', 'ring-emerald-500', 'ring-rose-500');
+            });
+            const isPassPreset = key === 'sense-guide' || key === 'pure-solar';
+            btn.classList.add('ring-2', 'ring-offset-1', isPassPreset ? 'ring-emerald-500' : 'ring-rose-500');
+
+            showToast("'" + data.techName + "' 예시를 불러왔습니다.", 'info');
+          });
+        });
+
+        if (clearFormBtn && formEl) {
+          clearFormBtn.addEventListener('click', function () {
+            formEl.reset();
+            presetButtons.forEach(function (b) {
+              b.classList.remove('ring-2', 'ring-offset-1', 'ring-emerald-500', 'ring-rose-500');
+            });
+            showToast('입력 내용을 초기화했습니다.', 'info');
+          });
+        }
+
+        if (newEvalBtn && formEl) {
+          newEvalBtn.addEventListener('click', function () {
+            formEl.reset();
+            presetButtons.forEach(function (b) {
+              b.classList.remove('ring-2', 'ring-offset-1', 'ring-emerald-500', 'ring-rose-500');
+            });
+            if (techNameInput) techNameInput.focus();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          });
+        }
+
+        if (copyReportBtn) {
+          copyReportBtn.addEventListener('click', copyEvaluationReport);
+        }
+
+        if (toggleHistoryBtn && historyPanelEl) {
+          toggleHistoryBtn.addEventListener('click', function () {
+            historyPanelEl.classList.toggle('hidden');
+            if (!historyPanelEl.classList.contains('hidden')) {
+              historyPanelEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+          });
+        }
+
+        if (clearHistoryBtn) {
+          clearHistoryBtn.addEventListener('click', function () {
+            evaluationHistory = [];
+            saveHistory(evaluationHistory);
+            renderHistory();
+            showToast('모든 평가 기록이 삭제되었습니다.', 'warning');
+          });
+        }
+
+        if (formEl) {
+          formEl.addEventListener('submit', function (event) {
+            event.preventDefault();
+
+            const inputData = {
+              techName: techNameInput ? techNameInput.value.trim() : '',
+              corePrinciple: corePrincipleInput ? corePrincipleInput.value.trim() : '',
+              purposeEffect: purposeEffectInput ? purposeEffectInput.value.trim() : '',
+              targetAudience: targetAudienceInput ? targetAudienceInput.value.trim() : ''
+            };
+
+            if (!inputData.techName || !inputData.corePrinciple || !inputData.purposeEffect || !inputData.targetAudience) {
+              showToast('모든 필수 항목을 입력해 주세요.', 'warning');
+              return;
+            }
+
+            const result = evaluateTechnology(inputData);
+            renderEvaluation(result);
+            addToHistory(result);
+            showToast('기술 윤리 영향 평가가 완료되었습니다.', 'success');
+          });
+        }
+
+        renderHistory();
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initApp);
+      } else {
+        initApp();
+      }
+    })();
+  </script>
+</body>
+</html>
